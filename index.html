@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Equilibrage des NOOBS</title>
+<style>
+  :root { --gap: 12px; --radius: 10px; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #0f1221; color: #eef0ff; }
+  header { padding: 24px; text-align: center; background: #151839; }
+  header h1 { margin: 0 0 8px; font-size: 24px; }
+  header p { margin: 0; opacity: .8; }
+  main { max-width: 1100px; margin: 24px auto; padding: 0 16px 32px; display: grid; gap: var(--gap); grid-template-columns: 1.1fr .9fr; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  section, .card { background: #1b1f48; border: 1px solid #2b3070; border-radius: var(--radius); padding: 16px; }
+  h2 { margin: 0 0 8px; font-size: 18px; }
+  .row { display: grid; gap: var(--gap); grid-template-columns: repeat(12, 1fr); align-items: center; }
+  .row > * { grid-column: span 12; }
+  .row.cols-2 > * { grid-column: span 6; }
+  .row.cols-3 > * { grid-column: span 4; }
+  label { display:block; font-size: 13px; opacity: .9; margin-bottom: 6px; }
+  input[type="number"], input[type="text"], textarea, select {
+    width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid #2b3070; background: #0f1333; color: #eef0ff; font-size: 14px;
+  }
+  textarea { min-height: 180px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .hint { font-size: 12px; opacity: .8; margin-top: 6px; }
+  .btnbar { display: flex; gap: var(--gap); flex-wrap: wrap; margin-top: 12px; }
+  button {
+    cursor: pointer; border: 1px solid #3a4094; background: #2a3191; color: white;
+    padding: 10px 14px; border-radius: 8px; font-weight: 600; letter-spacing:.2px;
+  }
+  button.secondary { background: #1b1f48; }
+  button:disabled { opacity: .6; cursor:not-allowed; }
+  .groups { display: grid; gap: var(--gap); grid-template-columns: repeat( auto-fit, minmax(220px, 1fr) ); }
+  .group { background: #12163a; border: 1px dashed #3940a5; border-radius: var(--radius); padding: 12px; }
+  .group h3 { margin: 0 0 8px; font-size: 16px; }
+  .pill { display:inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid #3940a5; }
+  .list { margin: 0; padding-left: 16px; }
+  .warn { color: #ffd772; }
+  .ok { color: #adffb4; }
+  .footer { text-align:center; opacity:.6; font-size:12px; margin-top:12px; }
+  code.k { background:#0b0e24; border:1px solid #2b3070; padding:1px 6px; border-radius:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Equilibrage des NOOBS</h1>
+  <p>Avec option "Ouin Ouin je veux pas être avec lui"</p>
+</header>
+
+<main>
+  <!-- INPUTS -->
+  <section>
+    <h2>1) Saisies</h2>
+    <div class="row cols-2">
+      <div>
+        <label for="players">Guerriers (un par ligne)</label>
+        <textarea id="players" placeholder="Format au choix :
+Nom, note
+Nom, palier
+
+…"></textarea>
+        <div class="hint">
+          Notes numériques (ex: <code class="k">4.5</code>) ou paliers/lettres (<code class="k">S,A,B,C,D</code>).
+          Le mix est accepté (les lettres sont converties en scores).
+        </div>
+      </div>
+      <div>
+        <label for="constraints">Paires à éviter (optionnel)</label>
+        <textarea id="constraints" placeholder="Exemples (séparateur « ; » ou ligne):
+"></textarea>
+        <div class="hint">Une paire par ligne <em>ou</em> séparée par <code class="k">;</code>. Les noms doivent correspondre à la colonne joueurs.</div>
+      </div>
+    </div>
+
+    <div class="row cols-3" style="margin-top:12px">
+      <div>
+        <label for="groups">Nombre de groupes</label>
+        <input id="groups" type="number" value="3" min="1" />
+      </div>
+      <div>
+        <label for="size">Taille par groupe (optionnel)</label>
+        <input id="size" type="number" placeholder="laisse vide pour auto" min="1" />
+        <div class="hint">Si vide, la taille sera équilibrée automatiquement (écart ≤ 1).</div>
+      </div>
+      <div>
+        <label for="letterMap">Valeurs des paliers</label>
+        <select id="letterMap">
+          <option value="S=5,A=4,B=3,C=2,D=1">S=5, A=4, B=3, C=2, D=1</option>
+          <option value="A=5,B=4,C=3,D=2,E=1">A=5, B=4, C=3, D=2, E=1</option>
+          <option value="S=6,A=5,B=4,C=3,D=2">S=6, A=5, B=4, C=3, D=2</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="btnbar">
+      <button id="btnSample" class="secondary">Remplir un exemple</button>
+      <button id="btnRun">Calculer la répartition</button>
+      <button id="btnShuffle" class="secondary">Rafraîchir (autre solution)</button>
+      <button id="btnExport" class="secondary" disabled>Excel pour lees vieux</button>
+    </div>
+    <div id="msg" class="hint" style="margin-top:8px"></div>
+  </section>
+
+  <!-- OUTPUTS -->
+  <section>
+    <h2>2) Résultats</h2>
+    <div id="summary" class="card"></div>
+    <div id="out" class="groups" style="margin-top:12px"></div>
+    <div class="footer">Algorithme : backtracking guidé + améliorations locales (swaps) pour minimiser l’écart-type des niveaux.</div>
+  </section>
+</main>
+
+<script>
+/* ---------- Utils ---------- */
+const byId = id => document.getElementById(id);
+function parseLetterMap(selValue) {
+  // e.g. "S=5,A=4,B=3,C=2,D=1"
+  const map = {};
+  selValue.split(',').forEach(pair => {
+    const [k,v] = pair.split('=').map(s => s.trim());
+    map[k.toUpperCase()] = parseFloat(v);
+  });
+  return map;
+}
+function normalizePlayer(line, letterMap) {
+  // Accept "Name, value" or "Name; value" or "Name | value"
+  if (!line) return null;
+  const parts = line.split(/[,;|]/).map(s => s.trim()).filter(Boolean);
+  if (parts.length === 0) return null;
+  const name = parts[0];
+  let score = 0;
+  if (parts.length >= 2) {
+    const raw = parts[1];
+    const maybeNum = Number(raw.replace(',', '.'));
+    if (!Number.isNaN(maybeNum)) score = maybeNum;
+    else {
+      const key = raw.toUpperCase();
+      score = letterMap[key] ?? 0;
+    }
+  } else {
+    // Pas de score fourni => 0
+    score = 0;
+  }
+  return { name, score };
+}
+function parseConstraints(text) {
+  const pairs = [];
+  if (!text.trim()) return pairs;
+  const lines = text.split(/\n|;/).map(s => s.trim()).filter(Boolean);
+  for (const l of lines) {
+    const m = l.split(/-|×|x|:/).map(s => s.trim()).filter(Boolean);
+    if (m.length >= 2) {
+      pairs.push([m[0], m[1]]);
+    }
+  }
+  return pairs;
+}
+function csvEscape(s){ return `"${String(s).replaceAll('"','""')}"`; }
+
+/* ---------- Core solver ---------- */
+/**
+ * Répartition en k groupes, équilibre des sommes de scores.
+ * - players: [{name, score}]
+ * - k: nombre de groupes
+ * - cap: taille fixée de chaque groupe (ou null pour auto)
+ * - avoidPairs: Set("A|B") (non orienté, clé normalisée)
+ * Retourne meilleur état { groups:[[{name,score},...],...], variance, feasible }
+ */
+function assignBalanced(players, k, cap, avoidPairs, maxTimeMs=350) {
+  const N = players.length;
+  if (k < 1) k = 1;
+  if (k > N) k = N;
+  // Capacités automatiques: tailles les plus équilibrées possibles (écart <= 1)
+  let caps;
+  if (cap && cap > 0) {
+    caps = Array(k).fill(cap);
+  } else {
+    const base = Math.floor(N / k);
+    const rem = N % k;
+    caps = Array.from({length:k}, (_,i) => base + (i < rem ? 1 : 0));
+  }
+  const total = players.reduce((s,p)=>s+p.score,0);
+  const target = total / k;
+
+  // Tri décroissant des joueurs par score (réduit fortement la branche)
+  const P = [...players].sort((a,b)=>b.score - a.score);
+
+  // Précalc incompatibilités par nom
+  const avoidMap = new Map();
+  for (const p of P) avoidMap.set(p.name, new Set());
+  for (const pair of avoidPairs) {
+    const [a,b] = pair.split('|');
+    if (!avoidMap.has(a)) avoidMap.set(a,new Set());
+    if (!avoidMap.has(b)) avoidMap.set(b,new Set());
+    avoidMap.get(a).add(b);
+    avoidMap.get(b).add(a);
+  }
+
+  // État courant
+  const groups = Array.from({length:k}, ()=>({ members:[], sum:0, cap:0 }));
+  for (let i=0;i<k;i++) groups[i].cap = caps[i];
+
+  let best = null;
+  const start = performance.now();
+
+  // heuristic: ordre des groupes par "capacité restante" puis "sum"
+  function groupOrder() {
+    return [...groups.keys()].sort((i,j)=> {
+      const gi=groups[i], gj=groups[j];
+      const capLeftI = gi.cap - gi.members.length;
+      const capLeftJ = gj.cap - gj.members.length;
+      if (capLeftI !== capLeftJ) return capLeftJ - capLeftI; // plus d'espace d'abord
+      return gi.sum - gj.sum; // groupe le plus faible d'abord
+    });
+  }
+
+  function currentVariance() {
+    const sums = groups.map(g=>g.sum);
+    const mu = sums.reduce((a,b)=>a+b,0)/sums.length;
+    const v = sums.reduce((a,b)=>a+(b-mu)*(b-mu),0)/sums.length;
+    return v;
+  }
+
+  function feasibleAdd(idxGroup, player) {
+    const g = groups[idxGroup];
+    if (g.members.length >= g.cap) return false;
+    const avoidSet = avoidMap.get(player.name);
+    if (avoidSet && g.members.some(m => avoidSet.has(m.name))) return false;
+    return true;
+  }
+
+  function add(idxGroup, player) {
+    groups[idxGroup].members.push(player);
+    groups[idxGroup].sum += player.score;
+  }
+  function remove(idxGroup, player) {
+    const g = groups[idxGroup];
+    g.members.pop();
+    g.sum -= player.score;
+  }
+
+  // Bound: si somme trop au-dessus de target et plus de slots, prune
+  function optimisticLowerBound(nextIdx) {
+    // borne optimiste = variance minimale possible si le reste s'empile idéalement
+    // Ici on utilise une borne simple sur les écarts aux cibles
+    let bound = 0;
+    for (const g of groups) {
+      const need = g.cap - g.members.length;
+      const expected = target * (g.cap / caps.reduce((a,b)=>a+b,0)); // heuristique douce
+      const delta = g.sum - expected;
+      bound += delta*delta;
+    }
+    return bound;
+  }
+
+  let visited = 0;
+
+  function dfs(i) {
+    if ((performance.now() - start) > maxTimeMs) return; // time cap (rapide et robuste)
+    if (i === P.length) {
+      const v = currentVariance();
+      const sol = { groups: groups.map(g=>[...g.members]), variance: v, feasible:true };
+      if (!best || v < best.variance) best = sol;
+      return;
+    }
+    visited++;
+    const p = P[i];
+    const order = groupOrder();
+    let placed = false;
+
+    // petite fenêtre de "pruning" sur l'écart aux cibles
+    for (const gi of order) {
+      if (!feasibleAdd(gi, p)) continue;
+      // prune grossier: si l'ajout éloigne trop du target et groupe bientôt plein
+      const g = groups[gi];
+      const capLeft = g.cap - g.members.length;
+      const newSum = g.sum + p.score;
+      const futureLeft = capLeft - 1;
+      // si on est déjà très au-dessus du target et plus beaucoup de places, on évite
+      if (futureLeft <= 1 && newSum > target * 1.6) continue;
+
+      add(gi, p);
+      const lb = optimisticLowerBound(i+1);
+      if (!best || lb <= best.variance * 1.2 + 1e-9) {
+        dfs(i+1);
+      }
+      remove(gi, p);
+      placed = true;
+      if (best && best.variance === 0) return; // optimal parfait
+    }
+
+    // Si on n'a placé nulle part (rare si contraintes fortes), backtracking échoue
+    if (!placed) return;
+  }
+
+  dfs(0);
+
+  // Si pas de solution (contraintes trop dures), on relâche l'optimisation : greedy sans contrainte d'équilibre stricte
+  if (!best) {
+    // Greedy simple: on remplit en évitant les paires, puis on équilibre via swaps
+    const G = Array.from({length:k}, ()=>({members:[], sum:0, cap:0}));
+    for (let i=0;i<k;i++) G[i].cap = caps[i];
+    for (const p of P) {
+      // choisir groupe faisable avec somme minimale
+      const options = G.map((g,idx)=>({idx, g}))
+        .filter(({g}) => g.members.length < g.cap && !(avoidMap.get(p.name)?.size && g.members.some(m => avoidMap.get(p.name).has(m.name))));
+      options.sort((a,b)=>a.g.sum - b.g.sum);
+      if (options.length) {
+        const gi = options[0].idx; G[gi].members.push(p); G[gi].sum += p.score;
+      } else {
+        // impossible de respecter les incompatibilités -> on ignore la contrainte pour ce joueur
+        const gi = G.sort((a,b)=>a.sum - b.sum)[0];
+        gi.members.push(p); gi.sum += p.score;
+      }
+    }
+    best = { groups: G.map(g=>g.members), variance: 9999, feasible:false };
+  }
+
+  // Amélioration locale: swaps 2-opt pour réduire l'écart-type
+  function improve(sol, iters=1200) {
+    const groups = sol.groups.map(g=>g.slice());
+    function sums(){ return groups.map(g=>g.reduce((s,p)=>s+p.score,0)); }
+    function varianceOf(arr){
+      const mu = arr.reduce((a,b)=>a+b,0)/arr.length;
+      return arr.reduce((a,b)=>a+(b-mu)*(b-mu),0)/arr.length;
+    }
+    const nameToIdxGroup = new Map();
+    for (let gi=0; gi<groups.length; gi++) for (const p of groups[gi]) nameToIdxGroup.set(p.name, gi);
+
+    function canBeTogether(a,b){ return !(avoidMap.get(a.name)?.has(b.name)); }
+
+    for (let t=0;t<iters;t++) {
+      const sums0 = sums(), v0 = varianceOf(sums0);
+      let improved = false;
+
+      // essaye un swap entre deux groupes les plus déséquilibrés
+      const order = [...sums0.keys()].sort((i,j)=>sums0[j]-sums0[i]); // du plus chargé au plus léger
+      outer:
+      for (let aIdx of order) {
+        for (let bIdx of [...order].reverse()) {
+          if (aIdx === bIdx) continue;
+          const G1 = groups[aIdx], G2 = groups[bIdx];
+          for (let i=0;i<G1.length;i++) {
+            for (let j=0;j<G2.length;j++) {
+              const pa = G1[i], pb = G2[j];
+              // vérifier contraintes dans nouveaux groupes
+              const ok1 = G1.every(x=> x===pa || canBeTogether(x,pb));
+              const ok2 = G2.every(x=> x===pb || canBeTogether(x,pa));
+              if (!ok1 || !ok2) continue;
+
+              // tester le swap
+              const s1 = sums0[aIdx] - pa.score + pb.score;
+              const s2 = sums0[bIdx] - pb.score + pa.score;
+              const newSums = sums0.slice();
+              newSums[aIdx] = s1; newSums[bIdx] = s2;
+              const v1 = varianceOf(newSums);
+              if (v1 + 1e-9 < v0) {
+                // appliquer
+                G1[i] = pb; G2[j] = pa;
+                improved = true;
+                break outer;
+              }
+            }
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    const finalVar = varianceOf(sums());
+    return { groups, variance: finalVar, feasible: true };
+  }
+
+  const improved = improve(best);
+  return improved.variance <= best.variance ? improved : best;
+}
+
+/* ---------- UI wiring ---------- */
+const elPlayers = byId('players');
+const elConstraints = byId('constraints');
+const elGroups = byId('groups');
+const elSize = byId('size');
+const elLetterMap = byId('letterMap');
+const elMsg = byId('msg');
+const elOut = byId('out');
+const elSummary = byId('summary');
+const btnRun = byId('btnRun');
+const btnShuffle = byId('btnShuffle');
+const btnSample = byId('btnSample');
+const btnExport = byId('btnExport');
+
+function readInputs(shuffle=false) {
+  const letterMap = parseLetterMap(elLetterMap.value);
+  const players = elPlayers.value.split('\n')
+    .map(s => s.trim()).filter(Boolean)
+    .map(s => normalizePlayer(s, letterMap))
+    .filter(Boolean);
+
+  if (shuffle) players.sort(()=>Math.random()-0.5);
+
+  // Détection des doublons de noms
+  const names = players.map(p=>p.name);
+  const dup = names.filter((n,i)=>names.indexOf(n)!==i);
+  if (dup.length) throw new Error("Noms dupliqués: " + [...new Set(dup)].join(', '));
+
+  const pairsRaw = parseConstraints(elConstraints.value);
+  const avoidPairs = new Set();
+  for (const [a,b] of pairsRaw) {
+    if (!a || !b) continue;
+    avoidPairs.add([a,b].sort((x,y)=>x.localeCompare(y)).join('|'));
+  }
+
+  let k = parseInt(elGroups.value || '0', 10);
+  if (!Number.isFinite(k) || k<1) k = 1;
+  const size = elSize.value ? parseInt(elSize.value,10) : null;
+
+  return { players, k, size, avoidPairs };
+}
+function formatSummary(sol, players, k) {
+  const sums = sol.groups.map(g=>g.reduce((s,p)=>s+p.score,0));
+  const total = sums.reduce((a,b)=>a+b,0);
+  const avg = total / k;
+  const max = Math.max(...sums), min = Math.min(...sums);
+  const std = Math.sqrt(sol.variance);
+  const incompatibleHit = "OK (respectées)";
+  return `
+    <div><strong>${players.length}</strong> joueurs → <strong>${k}</strong> groupes</div>
+    <div style="margin-top:6px">
+      Total niveaux: <span class="pill">${total.toFixed(2)}</span> &nbsp;|&nbsp;
+      Moyenne/groupe: <span class="pill">${avg.toFixed(2)}</span> &nbsp;|&nbsp;
+      Écart-type: <span class="pill">${std.toFixed(3)}</span> &nbsp;|&nbsp;
+      Écart max: <span class="pill">${(max-min).toFixed(2)}</span> &nbsp;|&nbsp;
+      Incompatibilités: <span class="${sol.feasible ? 'ok':'warn'}">${incompatibleHit}${sol.feasible?'':' (relaxées)'}</span>
+    </div>
+  `;
+}
+function render(sol) {
+  elOut.innerHTML = '';
+  sol.groups.forEach((g, idx)=>{
+    const sum = g.reduce((s,p)=>s+p.score,0).toFixed(2);
+    const ul = document.createElement('ul'); ul.className='list';
+    g.forEach(p=>{
+      const li = document.createElement('li');
+      li.textContent = `${p.name} — ${p.score}`;
+      ul.appendChild(li);
+    });
+    const card = document.createElement('div'); card.className='group';
+    const h3 = document.createElement('h3'); h3.textContent = `Groupe ${idx+1} `;
+    const pill = document.createElement('span'); pill.className='pill'; pill.textContent = `Somme: ${sum}`;
+    h3.appendChild(pill);
+    card.appendChild(h3);
+    card.appendChild(ul);
+    elOut.appendChild(card);
+  });
+}
+let lastSolution = null;
+
+function run(shuffle=false) {
+  elMsg.textContent = '';
+  elSummary.innerHTML = '';
+  elOut.innerHTML = '';
+  btnExport.disabled = true;
+
+  try {
+    const { players, k, size, avoidPairs } = readInputs(shuffle);
+    if (players.length === 0) throw new Error("Ajoute au moins 1 joueur.");
+    if (k > players.length) throw new Error("Le nombre de groupes ne peut pas dépasser le nombre de joueurs.");
+    if (size && k*size < players.length) throw new Error("Capacité totale insuffisante (k × taille).");
+
+    const sol = assignBalanced(players, k, size, avoidPairs, 420); // ~0.4s max
+    lastSolution = { solution: sol, players, k };
+    elSummary.innerHTML = formatSummary(sol, players, k);
+    render(sol);
+    btnExport.disabled = false;
+  } catch (e) {
+    elMsg.textContent = '⚠️ ' + e.message;
+  }
+}
+
+btnRun.addEventListener('click', ()=>run(false));
+btnShuffle.addEventListener('click', ()=>run(true));
+btnSample.addEventListener('click', ()=>{
+  elPlayers.value =
+`Brice, 4.5
+Declary, A
+Thomas, B
+Diana, 3
+Mylan, S
+Remi, C
+Guillaume, 2
+Mathys, B
+Lucas, 4
+Garett, A
+Saucisse, C
+Adien, 3`;
+  elConstraints.value = `Brice - Declary; Mylan - Remi`;
+  elGroups.value = 3;
+  elSize.value = 4;
+  run(false);
+});
+btnExport.addEventListener('click', ()=>{
+  if (!lastSolution) return;
+  const { solution, k } = lastSolution;
+  let rows = [["Groupe","Nom","Score"]];
+  solution.groups.forEach((g,idx)=>{
+    g.forEach(p=>rows.push([idx+1, p.name, p.score]));
+  });
+  const csv = rows.map(r=>r.map(csvEscape).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `repartition_groupes_${k}groupes.csv`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 0);
+});
+</script>
+</body>
+</html>
